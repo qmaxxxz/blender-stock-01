@@ -1,0 +1,100 @@
+name: Blender render
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      chunks: ${{ steps.p.outputs.chunks }}
+      scenes: ${{ steps.p.outputs.scenes }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          set -a; source config.env; set +a
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          total = int(os.environ['TOTAL']); chunk = int(os.environ['CHUNK'])
+          scenes = [l.strip() for l in open('scenes.txt') if l.strip() and not l.startswith('#')]
+          inc = []
+          for s in scenes:
+              for i, a in enumerate(range(1, total + 1, chunk)):
+                  inc.append({'scene': s, 'idx': i, 'start': a, 'end': min(a + chunk - 1, total)})
+          print('chunks=' + json.dumps({'include': inc}))
+          print('scenes=' + json.dumps({'scene': scenes}))
+          PY
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Blender
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/blender
+          key: blender-4.2.3
+      - name: Install Blender
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/blender
+          curl -L https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz | tar -xJ -C ~/blender --strip-components=1
+      - name: Install libs
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libsm6 libxkbcommon0 libegl1 ffmpeg
+      - name: Render frames
+        run: |
+          set -a; source config.env; set +a
+          mkdir -p frames
+          ~/blender/blender -b -noaudio -P scenes/${{ matrix.scene }}.py -- --start ${{ matrix.start }} --end ${{ matrix.end }} --out "$PWD/frames/f_" --res $RES --samples $SAMPLES
+      - name: Encode segment
+        run: |
+          ffmpeg -y -framerate 24 -start_number ${{ matrix.start }} -i frames/f_%04d.png \
+            -vf "scale=out_color_matrix=bt709" -c:v libx264 -preset slow -crf 10 -pix_fmt yuv420p \
+            -colorspace bt709 -color_primaries bt709 -color_trc bt709 -g 24 -bf 2 \
+            seg_${{ matrix.scene }}_${{ matrix.idx }}.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.scene }}-${{ matrix.idx }}
+          path: seg_*.mp4
+
+  merge:
+    needs: [plan, render]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.scenes) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seg-${{ matrix.scene }}-*
+          merge-multiple: true
+          path: segs
+      - name: Concat
+        run: |
+          set -a; source config.env; set +a
+          EXP=$(( (TOTAL + CHUNK - 1) / CHUNK ))
+          N=$(ls segs/seg_*.mp4 | wc -l)
+          [ "$N" -eq "$EXP" ] || { echo "Segmen kurang: $N dari $EXP"; exit 1; }
+          for f in $(ls segs/seg_*.mp4 | sort -V); do echo "file '$PWD/$f'"; done > list.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c copy B_${{ matrix.scene }}.mp4
+      - name: Upload ke Releases
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "b${{ github.run_number }}-${{ matrix.scene }}" B_${{ matrix.scene }}.mp4 \
+            --title "${{ matrix.scene }} (run ${{ github.run_number }})" --notes "Blender Cycles 4K 24fps loop"
