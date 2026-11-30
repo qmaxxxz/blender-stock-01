@@ -1,11 +1,12 @@
 import bpy, sys, math, os
 
-N = 144
+# Panjang loop = jumlah frame total, supaya video selalu loop mulus
+N = int(os.environ.get('TOTAL', 144))
 
 def parse():
     argv = sys.argv
     argv = argv[argv.index('--') + 1:] if '--' in argv else []
-    a = {'start': 1, 'end': N, 'out': '/tmp/frames/f_', 'res': 100, 'samples': 40}
+    a = {'start': 1, 'end': N, 'out': '/tmp/frames/f_', 'res': 50, 'samples': 40}
     i = 0
     while i < len(argv) - 1:
         k = argv[i].lstrip('-')
@@ -23,9 +24,13 @@ def setup_render(sc, a):
     sc.cycles.device = 'CPU'
     sc.cycles.samples = a['samples']
     sc.cycles.use_adaptive_sampling = True
+    sc.cycles.adaptive_threshold = 0.02
     sc.cycles.use_denoising = True
     sc.cycles.denoiser = 'OPENIMAGEDENOISE'
-    sc.cycles.max_bounces = 6
+    sc.cycles.max_bounces = 4
+    sc.cycles.diffuse_bounces = 2
+    sc.cycles.glossy_bounces = 3
+    sc.cycles.transmission_bounces = 2
     sc.cycles.sample_clamp_indirect = 5.0
     sc.render.resolution_x = 3840
     sc.render.resolution_y = 2160
@@ -103,7 +108,7 @@ def glare(sc, threshold=0.9, size=6):
     rl = nt.nodes.new('CompositorNodeRLayers')
     gl = nt.nodes.new('CompositorNodeGlare')
     gl.glare_type = 'FOG_GLOW'
-    gl.quality = 'HIGH'
+    gl.quality = 'MEDIUM'
     gl.threshold = threshold
     gl.size = size
     gl.mix = 0

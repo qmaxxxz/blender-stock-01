@@ -1,8 +1,6 @@
 name: Blender render
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
 
 permissions:
   contents: write
@@ -33,7 +31,7 @@ jobs:
   render:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.plan.outputs.chunks) }}
@@ -58,11 +56,12 @@ jobs:
         run: |
           set -a; source config.env; set +a
           mkdir -p frames
-          ~/blender/blender -b -noaudio -P scenes/${{ matrix.scene }}.py -- --start ${{ matrix.start }} --end ${{ matrix.end }} --out "$PWD/frames/f_" --res $RES --samples $SAMPLES
+          ~/blender/blender -b -noaudio -P scenes/${{ matrix.scene }}.py -- --start ${{ matrix.start }} --end ${{ matrix.end }} --out "$PWD/frames/f_" --res $RES --samples $SAMPLES 2>&1 | grep -E "Fra:|Time:|Error|Traceback" || true
+          ls frames | wc -l
       - name: Encode segment
         run: |
           ffmpeg -y -framerate 24 -start_number ${{ matrix.start }} -i frames/f_%04d.png \
-            -vf "scale=out_color_matrix=bt709" -c:v libx264 -preset slow -crf 10 -pix_fmt yuv420p \
+            -vf "scale=out_color_matrix=bt709" -c:v libx264 -preset slow -crf 12 -pix_fmt yuv420p \
             -colorspace bt709 -color_primaries bt709 -color_trc bt709 -g 24 -bf 2 \
             seg_${{ matrix.scene }}_${{ matrix.idx }}.mp4
       - uses: actions/upload-artifact@v4
@@ -96,9 +95,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          TAG="b${{ github.run_number }}-${{ matrix.scene }}"
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" B_${{ matrix.scene }}.mp4 --clobber 
-          else
-          gh release create "$TAG" B_${{ matrix.scene }}.mp4 --title "${{ matrix.scene }} (run ${{ github.run_number }})" --notes "Blender Cycles 4K 24fps loop" 
-          fi
+          gh release create "b${{ github.run_number }}-${{ matrix.scene }}" B_${{ matrix.scene }}.mp4 \
+            --title "${{ matrix.scene }} (run ${{ github.run_number }})" --notes "Blender Cycles 1080p 24fps loop"
