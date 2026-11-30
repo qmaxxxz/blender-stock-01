@@ -1,4 +1,0 @@
-file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-bulbs-0/seg_bulbs_0.mp4'
-file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-bulbs-1/seg_bulbs_1.mp4'
-file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-bulbs-2/seg_bulbs_2.mp4'
-file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-bulbs-3/seg_bulbs_3.mp4'
