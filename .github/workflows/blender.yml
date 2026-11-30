@@ -96,5 +96,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "b${{ github.run_number }}-${{ matrix.scene }}" B_${{ matrix.scene }}.mp4 \
-            --title "${{ matrix.scene }} (run ${{ github.run_number }})" --notes "Blender Cycles 4K 24fps loop"
+          TAG="b${{ github.run_number }}-${{ matrix.scene }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" B_${{ matrix.scene }}.mp4 --clobber 
+          else
+          gh release create "$TAG" B_${{ matrix.scene }}.mp4 --title "${{ matrix.scene }} (run ${{ github.run_number }})" --notes "Blender Cycles 4K 24fps loop" 
+          fi
