@@ -83,6 +83,8 @@ jobs:
           pattern: seg-${{ matrix.scene }}-*
           merge-multiple: true
           path: segs
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Concat
         run: |
           set -a; source config.env; set +a

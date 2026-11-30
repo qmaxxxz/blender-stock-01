@@ -1,0 +1,4 @@
+file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-wave-0/seg_wave_0.mp4'
+file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-wave-1/seg_wave_1.mp4'
+file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-wave-2/seg_wave_2.mp4'
+file '/data/data/com.termux/files/home/blender-stock-01/segs/seg-wave-3/seg_wave_3.mp4'
